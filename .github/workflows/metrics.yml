@@ -60,27 +60,37 @@ jobs:
                       saturate(2.3) brightness(.62) contrast(1.08) opacity(.95) !important;
             }
 
-      # Add a viewBox to the root <svg> so the README embed scales
-      # proportionally instead of stretching. lowlighter/metrics omits it.
-      - name: Add viewBox for proportional scaling
+      # Fix the root <svg> sizing. lowlighter/metrics (terminal + isocalendar)
+      # under-measures the canvas: it omits a viewBox and sizes the height to
+      # ~158px less than the real content, which clips the bottom of the
+      # isometric commit graph and its two summary lines. We add a matching
+      # viewBox (so the README embed scales instead of stretching) and extend
+      # the height by a fixed slack so nothing is cut, with a little breathing
+      # room below. The isocalendar footprint is constant, so the slack is too.
+      - name: Fix root svg sizing (viewBox + height slack)
         run: |
           python3 - <<'PY'
           import re, pathlib
+          SLACK = 158  # px added to the generated height to reveal clipped content
           p = pathlib.Path("metrics.vongola.svg")
           s = p.read_text()
           def fix(m):
               tag = m.group(0)
-              if "viewBox" in tag:
-                  return tag
               w = re.search(r'width="(\d+)"', tag)
               h = re.search(r'height="(\d+)"', tag)
               if not (w and h):
                   return tag
-              return tag[:-1] + f' viewBox="0 0 {w.group(1)} {h.group(1)}">'
+              W = int(w.group(1)); H = int(h.group(1)) + SLACK
+              tag = re.sub(r'height="\d+"', f'height="{H}"', tag, count=1)
+              if "viewBox" in tag:
+                  tag = re.sub(r'viewBox="[^"]*"', f'viewBox="0 0 {W} {H}"', tag, count=1)
+              else:
+                  tag = tag[:-1] + f' viewBox="0 0 {W} {H}">'
+              return tag
           # Only the root tag (starts with xmlns right after <svg); count=1.
           s = re.sub(r'<svg xmlns="http://www\.w3\.org/2000/svg"[^>]*>', fix, s, count=1)
           p.write_text(s)
-          print("viewBox ensured on root svg")
+          print("root svg sizing fixed (+%dpx, viewBox set)" % SLACK)
           PY
 
       - name: Commit updated metrics
