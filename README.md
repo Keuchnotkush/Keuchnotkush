@@ -39,7 +39,7 @@ OPEN TO    Appsec · Security Research · Backend Development · OPS
 <br>
 
 <p align="center">
-  <img src="./metrics.vongola.svg" alt="stats" width="100%">
+  <img src="./metrics.vongola.svg" alt="stats" width="480">
 </p>
 
 <br>
