@@ -11,6 +11,8 @@ jobs:
   github-metrics:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - uses: lowlighter/metrics@latest
         with:
           # --- core ---
@@ -18,6 +20,7 @@ jobs:
           user: ${{ github.repository_owner }}
           filename: metrics.vongola.svg
           template: terminal
+          output_action: none   # write file only; we patch + commit below
           base: header, repositories, metadata
           config_timezone: Europe/Paris
 
@@ -56,3 +59,34 @@ jobs:
               filter: grayscale(1) sepia(.85) hue-rotate(-18deg)
                       saturate(2.3) brightness(.62) contrast(1.08) opacity(.95) !important;
             }
+
+      # Add a viewBox to the root <svg> so the README embed scales
+      # proportionally instead of stretching. lowlighter/metrics omits it.
+      - name: Add viewBox for proportional scaling
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+          p = pathlib.Path("metrics.vongola.svg")
+          s = p.read_text()
+          def fix(m):
+              tag = m.group(0)
+              if "viewBox" in tag:
+                  return tag
+              w = re.search(r'width="(\d+)"', tag)
+              h = re.search(r'height="(\d+)"', tag)
+              if not (w and h):
+                  return tag
+              return tag[:-1] + f' viewBox="0 0 {w.group(1)} {h.group(1)}">'
+          # Only the root tag (starts with xmlns right after <svg); count=1.
+          s = re.sub(r'<svg xmlns="http://www\.w3\.org/2000/svg"[^>]*>', fix, s, count=1)
+          p.write_text(s)
+          print("viewBox ensured on root svg")
+          PY
+
+      - name: Commit updated metrics
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add metrics.vongola.svg
+          git diff --cached --quiet || git commit -m "Update metrics.vongola.svg - [Skip GitHub Action]"
+          git push
